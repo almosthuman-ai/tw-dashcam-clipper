@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>行車記錄器檢舉快剪</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="6.5" width="19" height="11" rx="3"></rect>
+            <circle cx="12" cy="12" r="3.4"></circle>
+            <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"></circle>
+            <circle cx="18" cy="9.5" r="0.85" fill="#f59e0b" stroke="none"></circle>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">行車記錄器檢舉快剪</h1>
+          <span class="brand-subtitle">多段接續・車牌放大截圖・壓縮不超標</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="engine-status" class="status-pill status-checking" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="engine-status-text">正在檢查剪輯元件…</span>
+        </div>
+
+        <button id="btn-output-dir" type="button" class="btn btn-surface btn-folder" title="變更影片與車牌照的儲存資料夾">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.4.58l1.2 1.24a2 2 0 0 0 1.4.58H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path>
+          </svg>
+          <span class="folder-label-prefix">儲存位置：</span>
+          <span id="output-dir-label" class="folder-label-path">預設輸出資料夾</span>
+          <span class="folder-label-action">變更</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Missing FFmpeg Warning Banner (hidden when ready) -->
+    <div id="engine-warning-banner" class="alert-banner hidden" role="alert">
+      <div class="alert-banner-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </div>
+      <div class="alert-banner-body">
+        <strong>找不到內建剪輯元件，暫時無法剪輯或壓縮影片</strong>
+        <p id="engine-warning-detail">請確認你是從完整解壓縮的資料夾啟動程式，不要只把單一執行檔拉出來開啟。</p>
+      </div>
+      <button id="btn-retry-health" type="button" class="btn btn-surface">重新檢查</button>
+    </div>
+
+    <!-- Upload / Processing Progress Banner -->
+    <div id="upload-banner" class="upload-banner hidden" role="status" aria-live="polite">
+      <div class="upload-banner-text">
+        <span id="upload-banner-label">正在讀入行車記錄器影片…</span>
+        <span id="upload-banner-pct" class="mono">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="upload-banner-bar" class="progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Stage 1: Empty State Dropzone -->
+      <section id="empty-stage" class="empty-stage" aria-label="匯入行車記錄器影片">
+        <div id="dropzone-card" class="dropzone-card">
+          <div class="dropzone-emblem" aria-hidden="true">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="5" width="19" height="14" rx="2.5"></rect>
+              <path d="M7 5v14"></path>
+              <path d="M17 5v14"></path>
+              <path d="M2.5 9.5H7"></path>
+              <path d="M2.5 14.5H7"></path>
+              <path d="M17 9.5h4.5"></path>
+              <path d="M17 14.5h4.5"></path>
+              <polygon points="10.5,9.5 14.8,12 10.5,14.5" fill="currentColor" stroke="none"></polygon>
+            </svg>
+          </div>
+
+          <h2 class="dropzone-title">把行車記錄器影片拉進來，或直接選取檔案</h2>
+          <p class="dropzone-desc">
+            支援常見分檔影片（MP4、MOV、TS、AVI），一次多選就能自動無縫接續。<br>
+            所有剪輯與截圖都在你自己的電腦上完成，影片不會上傳到網路。
+          </p>
+
+          <div class="dropzone-cta-row">
+            <button id="btn-pick-initial" type="button" class="btn btn-primary btn-lg">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>選擇行車記錄器影片（可多選）</span>
+            </button>
+          </div>
+
+          <div class="feature-steps" aria-label="使用步驟">
+            <div class="feature-step">
+              <span class="step-num">1</span>
+              <span>跨分檔自動接續，不漏掉關鍵秒數</span>
+            </div>
+            <div class="feature-step">
+              <span class="step-num">2</span>
+              <span>框選車牌，一次存原圖和放大照</span>
+            </div>
+            <div class="feature-step">
+              <span class="step-num">3</span>
+              <span>依檢舉專區上限自動壓縮不超標</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Studio Grid (hidden until clips loaded) -->
+      <section id="studio-stage" class="studio-stage hidden" aria-label="影片剪輯工作區">
+        <!-- Left Column: Clip Strip + Video Preview + Timeline + Snapshots -->
+        <div class="studio-left">
+          <!-- Clip Strip -->
+          <div class="panel clip-strip-panel">
+            <div class="clip-strip-header">
+              <div class="clip-strip-meta">
+                <span class="panel-heading">影片清單</span>
+                <span id="stitched-badge" class="badge badge-emerald hidden">已自動無縫接續 2 段影片</span>
+                <span id="clip-total-info" class="meta-subtle mono">總長 00:00</span>
+              </div>
+              <div class="clip-strip-actions">
+                <button id="btn-add-clips" type="button" class="btn btn-surface btn-sm">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>加入下一段</span>
+                </button>
+                <button id="btn-clear-clips" type="button" class="btn btn-ghost btn-sm" title="清空目前載入的影片">
+                  <span>清空</span>
+                </button>
+              </div>
+            </div>
+            <div id="clip-list" class="clip-list" role="list" aria-label="已載入的影片分檔"></div>
+          </div>
+
+          <!-- Video Preview & License Plate Crop Stage -->
+          <div class="panel player-panel">
+            <div id="video-stage" class="video-stage">
+              <video id="preview-video" playsinline preload="metadata"></video>
+
+              <!-- Interactive License Plate Selection Overlay (aligned to rendered video rect) -->
+              <div id="crop-layer" class="crop-layer hidden" aria-label="車牌框選區域">
+                <div id="crop-box" class="crop-box hidden">
+                  <span class="crop-box-tag">車牌放大範圍</span>
+                </div>
+                <div id="crop-hint" class="crop-hint">在畫面上按住拖曳，框住車牌位置</div>
+              </div>
+
+              <!-- Loading Overlay (when preparing/stitching timeline) -->
+              <div id="video-loading" class="video-loading hidden" role="status" aria-live="polite">
+                <div class="spinner" aria-hidden="true"></div>
+                <span id="video-loading-text">正在無縫接續影片，請稍候…</span>
+              </div>
+
+              <!-- Center Play Pulse Indicator -->
+              <button id="btn-video-overlay-play" type="button" class="video-center-play hidden" aria-label="播放影片">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="7,4.5 20,12 7,19.5"></polygon>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Timeline & Transport Controls -->
+            <div class="timeline-section">
+              <div class="timeline-readout-row">
+                <div class="readout-group">
+                  <span class="readout-label">目前時間</span>
+                  <span id="time-current" class="readout-value mono">00:00.00</span>
+                </div>
+
+                <div class="readout-group readout-trim-range">
+                  <span class="readout-label">剪輯區段</span>
+                  <span class="readout-value mono">
+                    <span id="time-start">00:00.00</span>
+                    <span class="range-arrow" aria-hidden="true">→</span>
+                    <span id="time-end">00:00.00</span>
+                  </span>
+                  <span id="trim-duration-pill" class="badge badge-amber mono">剪輯長度：0.0 秒</span>
+                </div>
+
+                <div class="readout-group readout-right">
+                  <span id="video-meta-badge" class="meta-subtle mono">—</span>
+                </div>
+              </div>
+
+              <!-- Custom Dual-Handle Trim Scrubber -->
+              <div id="scrubber" class="scrubber" role="group" aria-label="影片時間軸與剪輯起終點">
+                <div class="scrubber-track">
+                  <div id="scrubber-clip-markers" class="scrubber-clip-markers" aria-hidden="true"></div>
+                  <div id="scrubber-dim-left" class="scrubber-dim scrubber-dim-left"></div>
+                  <div id="scrubber-range" class="scrubber-range"></div>
+                  <div id="scrubber-dim-right" class="scrubber-dim scrubber-dim-right"></div>
+                  <div id="scrubber-playhead" class="scrubber-playhead" role="slider" tabindex="0" aria-label="播放位置" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                    <span class="playhead-cap" aria-hidden="true"></span>
+                  </div>
+                </div>
+
+                <button id="handle-start" type="button" class="trim-handle trim-handle-start" role="slider" aria-label="剪輯起點" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="拖曳調整剪輯起點">
+                  <span class="trim-handle-grip" aria-hidden="true"></span>
+                  <span class="trim-handle-label">起點</span>
+                </button>
+
+                <button id="handle-end" type="button" class="trim-handle trim-handle-end" role="slider" aria-label="剪輯終點" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="拖曳調整剪輯終點">
+                  <span class="trim-handle-grip" aria-hidden="true"></span>
+                  <span class="trim-handle-label">終點</span>
+                </button>
+              </div>
+
+              <!-- Transport, Fine Step & Plate Snapshot Bar -->
+              <div class="controls-bar">
+                <div class="control-group">
+                  <button id="btn-play-pause" type="button" class="btn btn-surface btn-play" title="播放或暫停（空白鍵）">
+                    <svg id="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <polygon points="6.5,4.5 19.5,12 6.5,19.5"></polygon>
+                    </svg>
+                    <svg id="icon-pause" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="6" y="4.5" width="4.2" height="15" rx="1"></rect>
+                      <rect x="13.8" y="4.5" width="4.2" height="15" rx="1"></rect>
+                    </svg>
+                    <span id="btn-play-label">播放</span>
+                  </button>
+
+                  <button id="btn-preview-trim" type="button" class="btn btn-surface" title="從起點播放到終點確認畫面">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="1 4 1 10 7 10"></polyline>
+                      <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                    </svg>
+                    <span>試看剪輯段</span>
+                  </button>
+                </div>
+
+                <div class="control-group control-group-steps" aria-label="微調時間">
+                  <button type="button" class="btn btn-ghost btn-step mono" data-step="-1" title="倒退 1 秒（Shift + 左方向鍵）">-1 秒</button>
+                  <button type="button" class="btn btn-ghost btn-step mono" data-step="-0.1" title="倒退 0.1 秒（左方向鍵）">-0.1 秒</button>
+                  <button type="button" class="btn btn-ghost btn-step mono" data-step="0.1" title="前進 0.1 秒（右方向鍵）">+0.1 秒</button>
+                  <button type="button" class="btn btn-ghost btn-step mono" data-step="1" title="前進 1 秒（Shift + 右方向鍵）">+1 秒</button>
+                </div>
+
+                <div class="control-group">
+                  <button id="btn-mark-in" type="button" class="btn btn-surface" title="把目前畫面設為剪輯起點（快捷鍵 I）">
+                    <span>設為起點</span>
+                    <kbd>I</kbd>
+                  </button>
+                  <button id="btn-mark-out" type="button" class="btn btn-surface" title="把目前畫面設為剪輯終點（快捷鍵 O）">
+                    <span>設為終點</span>
+                    <kbd>O</kbd>
+                  </button>
+                </div>
+              </div>
+
+              <!-- License Plate Snapshot Bar -->
+              <div class="snapshot-toolbar">
+                <div class="snapshot-toolbar-left">
+                  <button id="btn-toggle-crop" type="button" class="btn btn-surface btn-crop-toggle" aria-pressed="false">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
+                      <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
+                    </svg>
+                    <span>框選車牌放大截圖</span>
+                  </button>
+                  <button id="btn-clear-crop" type="button" class="btn btn-ghost btn-sm hidden">清除選框</button>
+                  <span id="crop-status-hint" class="snapshot-hint">暫停在車牌清楚的瞬間，可直接存原圖或框選放大</span>
+                </div>
+
+                <button id="btn-snapshot" type="button" class="btn btn-amber-outline">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                  <span id="btn-snapshot-label">擷取清晰車牌照</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Captured Snapshots Shelf (shown after 1+ snapshots) -->
+          <div id="snapshots-panel" class="panel snapshots-panel hidden" aria-label="已擷取的車牌照">
+            <div class="snapshots-header">
+              <span class="panel-heading">已擷取的車牌照片</span>
+              <span id="snapshots-count" class="meta-subtle">共 0 組</span>
+            </div>
+            <div id="snapshots-list" class="snapshots-list"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: Taiwan Police Portal Export Controls -->
+        <aside class="studio-right" aria-label="檢舉影片匯出設定">
+          <div class="panel export-card">
+            <div class="export-card-header">
+              <h2 class="export-title">檢舉專區匯出設定</h2>
+              <p class="export-subtitle">先選縣市檢舉專區的容量上限，再按下方匯出</p>
+            </div>
+
+            <!-- File Size Cap Presets -->
+            <div class="form-section">
+              <label class="section-label">上傳容量上限</label>
+              <div id="preset-grid" class="preset-grid" role="radiogroup" aria-label="上傳容量上限">
+                <button type="button" class="preset-chip" data-mb="20" role="radio" aria-checked="false">
+                  <span class="preset-value">20 MB</span>
+                  <span class="preset-note">最嚴格縣市</span>
+                </button>
+                <button type="button" class="preset-chip" data-mb="30" role="radio" aria-checked="false">
+                  <span class="preset-value">30 MB</span>
+                  <span class="preset-note">部分縣市</span>
+                </button>
+                <button type="button" class="preset-chip active" data-mb="50" role="radio" aria-checked="true">
+                  <span class="preset-value">50 MB</span>
+                  <span class="preset-note">警政署 / 多數縣市</span>
+                </button>
+                <button type="button" class="preset-chip" data-mb="100" role="radio" aria-checked="false">
+                  <span class="preset-value">100 MB</span>
+                  <span class="preset-note">高畫質長片段</span>
+                </button>
+                <button type="button" class="preset-chip" data-mb="200" role="radio" aria-checked="false">
+                  <span class="preset-value">200 MB</span>
+                  <span class="preset-note">常見上限</span>
+                </button>
+                <button type="button" class="preset-chip" data-mb="custom" role="radio" aria-checked="false">
+                  <span class="preset-value">自訂 MB</span>
+                  <span class="preset-note">輸入數值</span>
+                </button>
+              </div>
+
+              <div id="custom-mb-row" class="custom-mb-row hidden">
+                <label for="input-custom-mb" class="custom-mb-label">自訂上限（5 ～ 500）</label>
+                <div class="custom-mb-input-wrap">
+                  <input id="input-custom-mb" type="number" min="5" max="500" step="1" value="40" inputmode="numeric">
+                  <span class="custom-mb-unit">MB</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Smart Toggles -->
+            <div class="form-section toggles-section">
+              <label class="toggle-row" for="toggle-mute">
+                <span class="toggle-copy">
+                  <span class="toggle-title">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <line x1="23" y1="9" x2="17" y2="15"></line>
+                      <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                    <span>靜音車內音訊</span>
+                  </span>
+                  <span class="toggle-desc">去掉車內聊天或語音保護隱私，把全部容量留給車牌畫質</span>
+                </span>
+                <span class="switch-wrap">
+                  <input id="toggle-mute" type="checkbox" checked>
+                  <span class="switch-slider" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <label class="toggle-row" for="toggle-sharpen">
+                <span class="toggle-copy">
+                  <span class="toggle-title">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"></path>
+                    </svg>
+                    <span>車牌文字銳化增強</span>
+                  </span>
+                  <span class="toggle-desc">重新壓縮時強化車牌邊緣字跡，更不容易糊掉</span>
+                </span>
+                <span class="switch-wrap">
+                  <input id="toggle-sharpen" type="checkbox">
+                  <span class="switch-slider" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+
+            <!-- Resolution Cap -->
+            <div class="form-section">
+              <label class="section-label">畫質上限</label>
+              <div id="res-segmented" class="segmented-control" role="radiogroup" aria-label="畫質上限">
+                <button type="button" class="seg-btn active" data-res="auto" role="radio" aria-checked="true">自動保真（推薦）</button>
+                <button type="button" class="seg-btn" data-res="1080p" role="radio" aria-checked="false">1080p</button>
+                <button type="button" class="seg-btn" data-res="720p" role="radio" aria-checked="false">720p</button>
+              </div>
+            </div>
+
+            <!-- Live Smart Estimate Pill -->
+            <div id="estimate-box" class="estimate-box estimate-lossless" aria-live="polite">
+              <div class="estimate-headline">
+                <span id="estimate-icon" class="estimate-icon" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                  </svg>
+                </span>
+                <strong id="estimate-mode-text">無損原畫質直出（零失真）</strong>
+              </div>
+              <p id="estimate-detail-text" class="estimate-detail">載入影片後會自動判斷要直出還是壓縮</p>
+              <p id="estimate-tip-text" class="estimate-tip hidden"></p>
+            </div>
+
+            <!-- Primary Export CTA -->
+            <button id="btn-export" type="button" class="btn btn-primary btn-export-cta" disabled>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>開始匯出檢舉影片</span>
+            </button>
+
+            <!-- Export Progress Panel -->
+            <div id="export-progress-card" class="export-progress-card hidden" role="status" aria-live="polite">
+              <div class="progress-head">
+                <span id="export-phase-label" class="progress-phase">準備匯出…</span>
+                <span id="export-pct-label" class="progress-pct mono">0%</span>
+              </div>
+              <div class="progress-track progress-track-lg">
+                <div id="export-progress-bar" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <p class="progress-subhint">處理期間請勿關閉此視窗</p>
+            </div>
+
+            <!-- Export Error Card -->
+            <div id="export-error-card" class="export-error-card hidden" role="alert">
+              <div class="error-head">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="8" x2="12" y2="12"></line>
+                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <strong>匯出沒有成功</strong>
+              </div>
+              <p id="export-error-message" class="error-detail"></p>
+            </div>
+
+            <!-- Export Success Result Card -->
+            <div id="export-result-card" class="export-result-card hidden" aria-live="polite">
+              <div class="result-header">
+                <span class="result-check" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </span>
+                <div>
+                  <strong class="result-title">匯出完成！保證符合上傳限制</strong>
+                  <div id="result-size-highlight" class="result-size mono">0.0 MB / 上限 50 MB</div>
+                </div>
+              </div>
+
+              <div class="result-stats">
+                <div class="result-stat">
+                  <span class="stat-label">輸出方式</span>
+                  <span id="result-mode" class="stat-val">—</span>
+                </div>
+                <div class="result-stat">
+                  <span class="stat-label">影片畫質</span>
+                  <span id="result-resolution" class="stat-val mono">—</span>
+                </div>
+                <div class="result-stat">
+                  <span class="stat-label">處理時間</span>
+                  <span id="result-elapsed" class="stat-val mono">—</span>
+                </div>
+                <div class="result-stat">
+                  <span class="stat-label">檔案名稱</span>
+                  <span id="result-filename" class="stat-val truncate" title="">—</span>
+                </div>
+              </div>
+
+              <button id="btn-open-result-folder" type="button" class="btn btn-emerald btn-open-folder">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.4.58l1.2 1.24a2 2 0 0 0 1.4.58H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path>
+                </svg>
+                <span>開啟檔案位置</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- Full-Window Drag-and-Drop Overlay -->
+  <div id="drag-overlay" class="drag-overlay hidden" aria-hidden="true">
+    <div class="drag-overlay-box">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <p>放開滑鼠即可加入行車記錄器影片</p>
+      <span>支援多檔一次拖曳，將自動依順序接續</span>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal for Inspecting License Plate Snapshots -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="預覽車牌截圖">
+    <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
+    <div class="lightbox-dialog">
+      <div class="lightbox-header">
+        <span id="lightbox-title" class="lightbox-title">車牌截圖預覽</span>
+        <button id="btn-close-lightbox" type="button" class="btn btn-surface btn-icon" aria-label="關閉預覽">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightbox-img" src="" alt="放大預覽截圖">
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Fallback hidden file input (used only if native file picker is unavailable) -->
+  <input id="fallback-file-input" type="file" multiple accept="video/*,.mp4,.mov,.avi,.ts,.mkv,.mts,.m2ts" class="hidden">
+
+  <script src="/app.js"></script>
+</body>
+</html>

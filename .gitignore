@@ -1,0 +1,14 @@
+/target
+/dist
+*.zip
+*.mp4
+*.mov
+*.ts
+*.avi
+*.mkv
+*.jpg
+*.png
+*.log
+ffmpeg2pass-*
+.DS_Store
+Thumbs.db
